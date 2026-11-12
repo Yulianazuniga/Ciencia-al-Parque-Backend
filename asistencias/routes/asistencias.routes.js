@@ -18,7 +18,7 @@ const router = Router();
  * /api/asistencias/verificar:
  *   post:
  *     tags: [Asistencias]
- *     summary: Verifica si el documento existe y si ya asistió a la jornada actual
+ *     summary: Verifica si el documento existe y si ya asistió a una jornada
  *     requestBody:
  *       required: true
  *       content:
@@ -28,8 +28,12 @@ const router = Router();
  *             required: [documento]
  *             properties:
  *               documento: { type: string, example: "1234567890" }
+ *               jornadaId:
+ *                 type: string
+ *                 description: Opcional. Si se envía, verifica duplicado en esa jornada.
  *     responses:
- *       200: { description: "{ existe, yaAsistioEnJornadaActual }" }
+ *       200: { description: "{ existe, yaAsistioEnJornada }" }
+ *       422: { description: Jornada no permitida (code JORNADA_NO_PERMITIDA) }
  */
 router.post("/verificar", validate(verificarSchema), controller.verificar);
 
@@ -74,9 +78,12 @@ router.post(
  *         application/json:
  *           schema:
  *             type: object
- *             required: [documento]
+ *             required: [documento, jornadaId]
  *             properties:
  *               documento: { type: string }
+ *               jornadaId:
+ *                 type: string
+ *                 description: ID de una jornada permitida del evento.
  *               nombreCompleto: { type: string }
  *               edad: { type: integer }
  *               genero:
@@ -100,8 +107,9 @@ router.post(
  *       409: { description: Ya existe asistencia en esa jornada }
  *       422:
  *         description: >
- *           Requiere registro completo (code REQUIERE_REGISTRO_COMPLETO) o
+ *           Requiere registro completo (code REQUIERE_REGISTRO_COMPLETO),
  *           falta procedenciaDetalle al elegir "Otro" (code PROCEDENCIA_DETALLE_REQUERIDO)
+ *           o la jornada no está permitida (code JORNADA_NO_PERMITIDA).
  */
 router.post(
   "/",

@@ -1,6 +1,8 @@
 import { Asistencia } from "../../models/Asistencia.js";
+import { Jornada } from "../../models/Jornada.js";
 import { TIMEZONE } from "../../config/config.js";
-import { claveJornada, jornadaVigente } from "../../utils/tiempo.js";
+import { esJornadaPermitida } from "../../config/evento.js";
+import { claveJornada } from "../../utils/tiempo.js";
 
 const HORAS_ULTIMA_VENTANA = 6;
 
@@ -9,9 +11,18 @@ const ES_STAFF = { "datos.rol": "Staff" };
 
 const contar = (facet) => facet?.[0]?.n || 0;
 
-const agregarPublico = async (desde) => {
+const getJornadasEventoIds = async () => {
+  const jornadas = await Jornada.find({ activa: true })
+    .select("municipio fecha turno")
+    .lean();
+  return jornadas
+    .filter(esJornadaPermitida)
+    .map((jornada) => jornada._id);
+};
+
+const agregarPublico = async (desde, jornadaIds) => {
   const [data] = await Asistencia.aggregate([
-    { $match: ES_PUBLICO },
+    { $match: { ...ES_PUBLICO, jornadaId: { $in: jornadaIds } } },
     {
       $facet: {
         total: [{ $count: "n" }],
@@ -104,9 +115,9 @@ const agregarPublico = async (desde) => {
   return data || {};
 };
 
-const agregarStaff = async () => {
+const agregarStaff = async (jornadaIds) => {
   const [data] = await Asistencia.aggregate([
-    { $match: ES_STAFF },
+    { $match: { ...ES_STAFF, jornadaId: { $in: jornadaIds } } },
     {
       $facet: {
         total: [{ $count: "n" }],
@@ -161,8 +172,12 @@ const mapPorParticipacion = (porParticipacion) =>
 
 export const getSnapshot = async () => {
   const desde = new Date(Date.now() - HORAS_ULTIMA_VENTANA * 60 * 60 * 1000);
+  const jornadaIds = await getJornadasEventoIds();
 
-  const [data, staffData] = await Promise.all([agregarPublico(desde), agregarStaff()]);
+  const [data, staffData] = await Promise.all([
+    agregarPublico(desde, jornadaIds),
+    agregarStaff(jornadaIds)
+  ]);
 
   const porJornada = (data.porJornada || []).map((item) => ({
     clave: claveJornada(item._id.fecha, item._id.turno),
@@ -180,18 +195,6 @@ export const getSnapshot = async () => {
     total: item.total
   }));
 
-  const vigente = jornadaVigente();
-  const claveActual = vigente.clave;
-  const jornadaActual =
-    porJornada.find((item) => item.clave === claveActual) || {
-      clave: claveActual,
-      fecha: vigente.fecha,
-      turno: vigente.turno,
-      total: 0,
-      primeraVez: 0,
-      recurrentes: 0
-    };
-
   const porParticipacion = mapPorParticipacion(staffData.porParticipacion);
   const participacionStaff = participacionStaffDesde(staffData.porParticipacion);
 
@@ -200,7 +203,6 @@ export const getSnapshot = async () => {
   const calificacion = data.calificacion?.[0];
 
   return {
-    jornadaActual,
     porJornada: porJornada.map(({ clave, total }) => ({ clave, total })),
     porDia: (data.porDia || []).map((item) => ({ fecha: item._id, total: item.total })),
     porEdad: (data.porEdad || []).map((item) => ({

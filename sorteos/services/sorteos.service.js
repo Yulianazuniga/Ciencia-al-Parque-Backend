@@ -5,6 +5,7 @@ import { Asistencia } from "../../models/Asistencia.js";
 import { Jornada } from "../../models/Jornada.js";
 import { appEvents, EVENTOS } from "../../libs/events.js";
 import { getConteos } from "../../jornadas/services/jornadas.service.js";
+import { esJornadaPermitida } from "../../config/evento.js";
 
 const MAX_REINTENTOS = 5;
 
@@ -52,7 +53,9 @@ const sortearGanador = async (jornadaIds, ganadores) => {
 export const realizar = async ({ jornadaIds, premio }, usuarioId) => {
   const ids = jornadaIds.map((id) => new mongoose.Types.ObjectId(id));
 
-  const jornadas = await Jornada.find({ _id: { $in: ids } });
+  const jornadas = (
+    await Jornada.find({ _id: { $in: ids }, activa: true })
+  ).filter(esJornadaPermitida);
   if (jornadas.length !== ids.length) throw new Error("JORNADA_NOT_FOUND");
 
   const conteos = await getConteos();
@@ -87,6 +90,7 @@ export const realizar = async ({ jornadaIds, premio }, usuarioId) => {
         premio,
         jornadas: jornadas.map((jornada) => ({
           id: jornada._id,
+          municipio: jornada.municipio,
           fecha: jornada.fecha,
           turno: jornada.turno,
           clave: jornada.clave

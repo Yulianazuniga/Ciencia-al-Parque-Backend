@@ -1,8 +1,14 @@
 import mongoose from "mongoose";
 import { TURNOS } from "../utils/tiempo.js";
+import { MUNICIPIOS_EVENTO } from "../config/evento.js";
 
 const jornadaSchema = new mongoose.Schema(
   {
+    municipio: {
+      type: String,
+      required: [true, "municipio is required"],
+      enum: MUNICIPIOS_EVENTO
+    },
     fecha: {
       type: String,
       required: [true, "fecha is required"],
@@ -17,7 +23,7 @@ const jornadaSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-jornadaSchema.index({ fecha: 1, turno: 1 }, { unique: true });
-jornadaSchema.index({ clave: 1 }, { unique: true });
+jornadaSchema.index({ municipio: 1, fecha: 1, turno: 1 }, { unique: true });
+jornadaSchema.index({ clave: 1 });
 
 export const Jornada = mongoose.model("Jornada", jornadaSchema);

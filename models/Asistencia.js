@@ -22,7 +22,7 @@ const asistenciaSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-asistenciaSchema.index({ documento: 1, fecha: 1, turno: 1 }, { unique: true });
+asistenciaSchema.index({ documento: 1, jornadaId: 1 }, { unique: true });
 asistenciaSchema.index({ jornadaId: 1 });
 asistenciaSchema.index({ fecha: 1 });
 asistenciaSchema.index({ createdAt: 1 });

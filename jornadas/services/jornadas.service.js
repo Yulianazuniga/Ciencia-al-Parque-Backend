@@ -1,7 +1,8 @@
 import { z } from "zod";
+import mongoose from "mongoose";
 import { Jornada } from "../../models/Jornada.js";
 import { Asistencia } from "../../models/Asistencia.js";
-import { claveJornada, rangoJornada, jornadaVigente } from "../../utils/tiempo.js";
+import { esJornadaPermitida } from "../../config/evento.js";
 
 export const listQuerySchema = z.object({
   conRegistros: z
@@ -10,36 +11,28 @@ export const listQuerySchema = z.object({
     .transform((value) => value === "true")
 });
 
-export const obtenerOCrearJornada = async ({ fecha, turno }) => {
-  const clave = claveJornada(fecha, turno);
-  const { inicio, fin } = rangoJornada(fecha, turno);
+export const getJornadaPermitida = async (id) => {
+  if (!mongoose.isValidObjectId(id)) return null;
 
-  return Jornada.findOneAndUpdate(
-    { fecha, turno },
-    { $setOnInsert: { clave, inicio, fin, activa: true } },
-    { new: true, upsert: true }
-  );
+  const jornada = await Jornada.findById(id);
+  if (!jornada || !jornada.activa || !esJornadaPermitida(jornada)) {
+    return null;
+  }
+  return jornada;
 };
 
-export const getActual = async () => {
-  const vigente = jornadaVigente();
-  const jornada = await Jornada.findOne({ fecha: vigente.fecha, turno: vigente.turno });
-  if (!jornada) return { ...vigente, existe: false, totalAsistentes: 0 };
+export const getEvento = async () => {
+  const jornadas = await Jornada.find({ activa: true })
+    .sort({ fecha: 1, turno: 1 })
+    .lean();
 
-  const totalAsistentes = await Asistencia.countDocuments({
-    jornadaId: jornada._id,
-    "datos.rol": { $ne: "Staff" }
-  });
-  return {
+  return jornadas.filter(esJornadaPermitida).map((jornada) => ({
     id: jornada._id,
+    municipio: jornada.municipio,
     fecha: jornada.fecha,
     turno: jornada.turno,
-    clave: jornada.clave,
-    inicio: jornada.inicio,
-    fin: jornada.fin,
-    existe: true,
-    totalAsistentes
-  };
+    clave: jornada.clave
+  }));
 };
 
 export const getConteos = async () => {
@@ -51,11 +44,14 @@ export const getConteos = async () => {
 };
 
 export const getAll = async ({ conRegistros = false } = {}) => {
-  const jornadas = await Jornada.find().sort({ fecha: 1, turno: 1 }).lean();
+  const jornadas = await Jornada.find(conRegistros ? { activa: true } : {})
+    .sort({ fecha: 1, turno: 1 })
+    .lean();
 
   if (!conRegistros) {
     return jornadas.map((jornada) => ({
       id: jornada._id,
+      municipio: jornada.municipio,
       fecha: jornada.fecha,
       turno: jornada.turno,
       clave: jornada.clave,
@@ -67,8 +63,10 @@ export const getAll = async ({ conRegistros = false } = {}) => {
 
   const conteos = await getConteos();
   return jornadas
+    .filter(esJornadaPermitida)
     .map((jornada) => ({
       id: jornada._id,
+      municipio: jornada.municipio,
       fecha: jornada.fecha,
       turno: jornada.turno,
       clave: jornada.clave,
@@ -77,4 +75,7 @@ export const getAll = async ({ conRegistros = false } = {}) => {
     .filter((jornada) => jornada.totalAsistentes > 0);
 };
 
-export const getByIds = async (ids) => Jornada.find({ _id: { $in: ids } });
+export const getByIds = async (ids) => {
+  const jornadas = await Jornada.find({ _id: { $in: ids }, activa: true });
+  return jornadas.filter(esJornadaPermitida);
+};

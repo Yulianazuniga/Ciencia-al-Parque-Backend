@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { string } from "zod/v4";
+import { MUNICIPIOS_EVENTO } from "../config/evento.js";
 
 export const GENEROS = [
   "Masculino",
@@ -23,7 +23,7 @@ export const TIPOS_STAFF = [
   "Evaluador"
 ];
 
-export const LUGARES_EVENTO = ["Timbío", "Santander de Quilichao", "Popayán"];
+export const LUGARES_EVENTO = MUNICIPIOS_EVENTO;
 
 export const OPCIONES_PROCEDENCIA = ["Institución / Gobierno","SENA", "Colegio", "Universidad","Ciudadano", "Otro"];
 

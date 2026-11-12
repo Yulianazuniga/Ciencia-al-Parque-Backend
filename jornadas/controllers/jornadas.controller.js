@@ -1,8 +1,8 @@
 import * as service from "../services/jornadas.service.js";
 
-export const getActual = async (_req, res) => {
+export const getEvento = async (_req, res) => {
   try {
-    res.json(await service.getActual());
+    res.json(await service.getEvento());
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

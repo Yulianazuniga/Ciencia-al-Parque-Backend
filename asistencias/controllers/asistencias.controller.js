@@ -2,8 +2,14 @@ import * as service from "../services/asistencias.service.js";
 
 export const verificar = async (req, res) => {
   try {
-    res.json(await service.verificar(req.body.documento));
+    res.json(await service.verificar(req.body));
   } catch (error) {
+    if (error.message === "JORNADA_NO_PERMITIDA") {
+      return res.status(422).json({
+        message: "La jornada seleccionada no está permitida para este evento",
+        code: "JORNADA_NO_PERMITIDA"
+      });
+    }
     res.status(500).json({ message: error.message });
   }
 };
@@ -31,6 +37,12 @@ export const registrar = async (req, res) => {
       return res
         .status(409)
         .json({ message: "Ya existe una asistencia para este documento en esta jornada" });
+    }
+    if (error.message === "JORNADA_NO_PERMITIDA") {
+      return res.status(422).json({
+        message: "La jornada seleccionada no está permitida para este evento",
+        code: "JORNADA_NO_PERMITIDA"
+      });
     }
        if (error.message === "PROCEDENCIA_DETALLE_REQUERIDO") {
       return res.status(422).json({

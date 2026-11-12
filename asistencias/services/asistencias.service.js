@@ -3,8 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { Participante, GENEROS, LUGARES_EVENTO, OPCIONES_PROCEDENCIA, ROLES_PARTICIPANTE, TIPOS_STAFF } from "../../models/Participante.js";
 import { Asistencia } from "../../models/Asistencia.js";
 import { appEvents, EVENTOS } from "../../libs/events.js";
-import { jornadaVigente } from "../../utils/tiempo.js";
-import { obtenerOCrearJornada } from "../../jornadas/services/jornadas.service.js";
+import { getJornadaPermitida } from "../../jornadas/services/jornadas.service.js";
 import { toCsv } from "../../utils/csv.js";
 import { STAFF_PASSWORD } from "../../config/token.js";
 
@@ -29,11 +28,13 @@ export const participanteSchema = z.object({
 });
   
 export const verificarSchema = z.object({
-  documento: participanteSchema.shape.documento
+  documento: participanteSchema.shape.documento,
+  jornadaId: z.string().min(1).optional()
 });
 
 export const createAsistenciaSchema = participanteSchema.partial().extend({
   documento: participanteSchema.shape.documento,
+  jornadaId: z.string().min(1, "jornadaId es obligatorio"),
   staffPassword: z.string().max(200).optional()
 });
 
@@ -70,7 +71,6 @@ const CAMPOS_REQUERIDOS = [
   "telefono",
   "municipio",
   "procedenciaTipo",
-  "lugarEvento",
   "calificacion",
   "aceptaTratamientoDatos"
 ];
@@ -101,28 +101,41 @@ export const verificarClaveStaff = async (password) => {
   return { valido: true };
 };
 
-export const verificar = async (documento) => {
+export const verificar = async ({ documento, jornadaId }) => {
   const participante = await Participante.findOne({ documento });
-  const { fecha, turno } = jornadaVigente();
 
-  let yaAsistioEnJornadaActual = false;
-  if (participante) {
-    const asistencia = await Asistencia.exists({ documento, fecha, turno });
-    yaAsistioEnJornadaActual = Boolean(asistencia);
+  let jornada = null;
+  if (jornadaId) {
+    jornada = await getJornadaPermitida(jornadaId);
+    if (!jornada) throw new Error("JORNADA_NO_PERMITIDA");
   }
 
-  return { existe: Boolean(participante), yaAsistioEnJornadaActual };
+  let yaAsistioEnJornada = false;
+  if (participante && jornada) {
+    const asistencia = await Asistencia.exists({
+      documento,
+      jornadaId: jornada._id
+    });
+    yaAsistioEnJornada = Boolean(asistencia);
+  }
+
+  return { existe: Boolean(participante), yaAsistioEnJornada };
 };
 
-const crearAsistencia = async (participante, jornada, fecha, turno, primeraVez) => {
+const crearAsistencia = async (participante, jornada, primeraVez) => {
+  const datos = {
+    ...snapshot(participante),
+    lugarEvento: jornada.municipio
+  };
+
   try {
     return await Asistencia.create({
       participanteId: participante._id,
       documento: participante.documento,
       jornadaId: jornada._id,
-      fecha,
-      turno,
-      datos: snapshot(participante),
+      fecha: jornada.fecha,
+      turno: jornada.turno,
+      datos,
       primeraVez
     });
   } catch (error) {
@@ -132,16 +145,19 @@ const crearAsistencia = async (participante, jornada, fecha, turno, primeraVez) 
 };
 
 export const registrar = async (body) => {
-  const { fecha, turno, clave } = jornadaVigente();
-  const jornada = await obtenerOCrearJornada({ fecha, turno });
+  const jornada = await getJornadaPermitida(body.jornadaId);
+  if (!jornada) throw new Error("JORNADA_NO_PERMITIDA");
+
+  const { fecha, turno, clave, municipio } = jornada;
 
   let participante = await Participante.findOne({ documento: body.documento });
 
   if (participante) {
-    const asistencia = await crearAsistencia(participante, jornada, fecha, turno, false);
+    const asistencia = await crearAsistencia(participante, jornada, false);
     appEvents.emit(EVENTOS.ASISTENCIA_REGISTRADA);
     return {
       id: asistencia._id,
+      municipio,
       clave,
       fecha,
       turno,
@@ -180,6 +196,8 @@ export const registrar = async (body) => {
 
   const datosParticipante = { ...body };
   delete datosParticipante.staffPassword;
+  delete datosParticipante.jornadaId;
+  datosParticipante.lugarEvento = municipio;
 
   try {
     participante = await Participante.create({
@@ -191,11 +209,12 @@ export const registrar = async (body) => {
     participante = await Participante.findOne({ documento: body.documento });
   }
 
-  const asistencia = await crearAsistencia(participante, jornada, fecha, turno, true);
+  const asistencia = await crearAsistencia(participante, jornada, true);
   appEvents.emit(EVENTOS.ASISTENCIA_REGISTRADA);
 
   return {
     id: asistencia._id,
+    municipio,
     clave,
     fecha,
     turno,

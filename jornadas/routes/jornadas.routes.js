@@ -10,14 +10,14 @@ const router = Router();
 
 /**
  * @openapi
- * /api/jornadas/actual:
+ * /api/jornadas/evento:
  *   get:
  *     tags: [Jornadas]
- *     summary: Jornada vigente según la hora del servidor (America/Bogota)
+ *     summary: Lista las jornadas públicas del evento
  *     responses:
- *       200: { description: Jornada actual o indicador de que aún no existe }
+ *       200: { description: Jornadas activas del evento }
  */
-router.get("/actual", controller.getActual);
+router.get("/evento", controller.getEvento);
 
 /**
  * @openapi

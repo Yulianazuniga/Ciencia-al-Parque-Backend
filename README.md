@@ -1,6 +1,6 @@
 # Backend de asistencia al evento
 
-API REST para registrar asistencia a un evento de **4 jornadas** (2 días × mañana/tarde),
+API REST para registrar asistencia a un evento de **8 jornadas** (4 días × mañana/tarde),
 realizar **sorteos por jornadas seleccionadas** y mostrar **estadísticas en tiempo real**.
 
 Stack: Node.js 20 · Express 5 (ESM) · MongoDB · Mongoose 8 · Socket.IO · JWT · Zod · Swagger.
@@ -16,16 +16,19 @@ Stack: Node.js 20 · Express 5 (ESM) · MongoDB · Mongoose 8 · Socket.IO · JW
 cp .env.template .env   # en Windows: copy .env.template .env
 # edita .env con credenciales reales
 npm install
-npm run seed            # crea admin + 4 jornadas (idempotente)
+npm run seed            # crea admin + jornadas del evento (idempotente)
 npm run dev             # nodemon en http://localhost:4000
 ```
 
 El admin inicial se define con `SEED_ADMIN_EMAIL` y `SEED_ADMIN_PASSWORD`.
-Las fechas del evento se configuran con `EVENTO_FECHA_DIA1` y `EVENTO_FECHA_DIA2`
-(default: `2026-10-15` y `2026-10-16`).
+Las jornadas permitidas del evento se definen en `config/evento.js`:
 
-> Si durante el evento las fechas reales no coinciden con las sembradas, la jornada
-> vigente se crea automáticamente al registrar la primera asistencia del día.
+- Timbío: `2026-11-03` (mañana/tarde)
+- Santander de Quilichao: `2026-11-04` (mañana/tarde)
+- Popayán: `2026-11-05` y `2026-11-06` (mañana/tarde)
+
+El seed crea estas jornadas y desactiva cualquier jornada anterior que no pertenezca
+al evento actual. Las asistencias históricas se conservan.
 
 ## Estructura
 
@@ -39,12 +42,12 @@ index.js  # bootstrap: connectDB + http server + Socket.IO (/stats)
 
 ## Reglas de negocio implementadas
 
-- **Jornada vigente (asistencia):** automática por hora de Bogotá — antes de las 12:00
-  es `MANANA`, después `TARDE`. Ocurre lo mismo para la fecha (`America/Bogota`).
-- **Flujo de dos caminos:** con `{ documento }` y el documento ya existe, se clona el
-  registro (`primeraVez: false`) sin volver a pedir datos. Si no existe y faltan campos
-  → `422` con `code: REQUIERE_REGISTRO_COMPLETO`.
-- **Concurrencia:** índice único `(documento, fecha, turno)`. Dos peticiones simultáneas
+- **Jornada manual (asistencia):** el cliente envía `jornadaId`; solo se aceptan las
+  jornadas activas definidas en `config/evento.js`. No hay detección automática por hora.
+- **Flujo de dos caminos:** con `{ documento, jornadaId }` y el documento ya existe, se
+  clona el registro (`primeraVez: false`) sin volver a pedir datos. Si no existe y faltan
+  campos → `422` con `code: REQUIERE_REGISTRO_COMPLETO`.
+- **Concurrencia:** índice único `(documento, jornadaId)`. Dos peticiones simultáneas
   de la misma cédula en la misma jornada → una `201` y la otra `409`.
 - **Sorteos:** el ADMIN selecciona jornadas; se desduplica por documento, se excluyen
   ganadores previos (`una persona gana una sola vez en el evento`) y se reintenta ante
@@ -56,9 +59,9 @@ index.js  # bootstrap: connectDB + http server + Socket.IO (/stats)
 ### Públicos
 | Método | Ruta | Función |
 |---|---|---|
-| `GET` | `/api/jornadas/actual` | Jornada vigente según la hora del servidor |
-| `POST` | `/api/asistencias/verificar` | `{ documento }` → `{ existe, yaAsistioEnJornadaActual }` |
-| `POST` | `/api/asistencias` | Registra asistencia (flujo de dos caminos) |
+| `GET` | `/api/jornadas/evento` | Jornadas activas permitidas del evento |
+| `POST` | `/api/asistencias/verificar` | `{ documento, jornadaId? }` → `{ existe, yaAsistioEnJornada }` |
+| `POST` | `/api/asistencias` | Registra asistencia con `jornadaId` (flujo de dos caminos) |
 
 ### Autenticados (JWT)
 | Método | Ruta | Rol | Función |
