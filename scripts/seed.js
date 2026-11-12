@@ -12,19 +12,44 @@ const seedAdmin = async () => {
   const email = SEED_ADMIN_EMAIL.toLowerCase();
   let admin = await Usuario.findOne({ email });
 
-  if (!admin) {
-    const passwordHash = await bcrypt.hash(SEED_ADMIN_PASSWORD, 10);
-    admin = await Usuario.create({ email, passwordHash, rol: ADMIN_ROLE, activo: true });
-    console.log(`Admin creado: ${email}`);
-  } else {
+  if (admin) {
     admin.rol = ADMIN_ROLE;
     admin.activo = true;
     await admin.save();
     console.log(`Admin existente actualizado: ${email}`);
+    return;
   }
+
+  const adminsExistentes = await Usuario.countDocuments({ rol: ADMIN_ROLE });
+  if (adminsExistentes > 0) {
+    console.log(
+      `Admin seed omitido: ya existen ${adminsExistentes} administradores (${email} no fue creado)`
+    );
+    return;
+  }
+
+  const passwordHash = await bcrypt.hash(SEED_ADMIN_PASSWORD, 10);
+  admin = await Usuario.create({ email, passwordHash, rol: ADMIN_ROLE, activo: true });
+  console.log(`Admin creado: ${email}`);
 };
 
 const seedJornadas = async () => {
+  for (const { municipio, fecha, turno } of EVENTO_JORNADAS) {
+    const migradas = await Jornada.updateMany(
+      {
+        fecha,
+        turno,
+        $or: [{ municipio: { $exists: false } }, { municipio: null }]
+      },
+      { $set: { municipio } }
+    );
+    if (migradas.modifiedCount > 0) {
+      console.log(
+        `Jornada historica migrada: ${municipio} ${claveJornada(fecha, turno)} (${migradas.modifiedCount})`
+      );
+    }
+  }
+
   await Jornada.syncIndexes();
   await Asistencia.syncIndexes();
 
