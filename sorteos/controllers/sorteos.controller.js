@@ -1,19 +1,13 @@
 import * as service from "../services/sorteos.service.js";
 
-const mapStatus = (message) => {
-  if (message === "JORNADA_NOT_FOUND") return 404;
-  if (message === "JORNADA_SIN_REGISTROS") return 400;
-  if (message === "NO_ELEGIBLES" || message === "SORTEO_CONFLICTO") return 409;
-  return 500;
-};
+const EVENTO_CERRADO_MESSAGE =
+  "Ya no aceptamos asistencias/sorteos por que el evento ya terminó. Espera a la siguiente versión de Ciencia al Parque. Disculpa las molestias";
 
-export const realizar = async (req, res) => {
-  try {
-    const resultado = await service.realizar(req.body, req.user?.id);
-    res.status(201).json(resultado);
-  } catch (error) {
-    res.status(mapStatus(error.message)).json({ message: error.message });
-  }
+export const realizar = async (_req, res) => {
+  return res.status(403).json({
+    message: EVENTO_CERRADO_MESSAGE,
+    data: EVENTO_CERRADO_MESSAGE
+  });
 };
 
 export const getAll = async (_req, res) => {

@@ -1,12 +1,17 @@
 import { Router } from "express";
 import * as controller from "../controllers/sorteos.controller.js";
-import { validate } from "../../shared/middlewares/validateZod.js";
 import { verifyToken } from "../../shared/middlewares/verifyToken.js";
-import { verifyRole } from "../../shared/middlewares/verifyRole.js";
-import { ADMIN_ROLE } from "../../config/token.js";
-import { createSorteoSchema } from "../services/sorteos.service.js";
 
 const router = Router();
+
+const EVENTO_CERRADO_MESSAGE =
+  "Ya no aceptamos asistencias/sorteos por que el evento ya terminó. Espera a la siguiente versión de Ciencia al Parque. Disculpa las molestias";
+
+const eventoCerrado = (_req, res) =>
+  res.status(403).json({
+    message: EVENTO_CERRADO_MESSAGE,
+    data: EVENTO_CERRADO_MESSAGE
+  });
 
 /**
  * @openapi
@@ -33,13 +38,7 @@ const router = Router();
  *       404: { description: Alguna jornada no existe }
  *       409: { description: No hay elegibles }
  */
-router.post(
-  "/",
-  verifyToken,
-  verifyRole([ADMIN_ROLE]),
-  validate(createSorteoSchema),
-  controller.realizar
-);
+router.post("/", eventoCerrado);
 
 /**
  * @openapi

@@ -5,13 +5,21 @@ import { verifyToken } from "../../shared/middlewares/verifyToken.js";
 import { verifyRole } from "../../shared/middlewares/verifyRole.js";
 import { ADMIN_ROLE } from "../../config/token.js";
 import {
-  createAsistenciaSchema,
   listQuerySchema,
   staffClaveSchema,
   verificarSchema
 } from "../services/asistencias.service.js";
 
 const router = Router();
+
+const EVENTO_CERRADO_MESSAGE =
+  "Ya no aceptamos asistencias/sorteos por que el evento ya terminó. Espera a la siguiente versión de Ciencia al Parque. Disculpa las molestias";
+
+const eventoCerrado = (_req, res) =>
+  res.status(403).json({
+    message: EVENTO_CERRADO_MESSAGE,
+    data: EVENTO_CERRADO_MESSAGE
+  });
 
 /**
  * @openapi
@@ -111,11 +119,7 @@ router.post(
  *           falta procedenciaDetalle al elegir "Otro" (code PROCEDENCIA_DETALLE_REQUERIDO)
  *           o la jornada no está permitida (code JORNADA_NO_PERMITIDA).
  */
-router.post(
-  "/",
-  validate(createAsistenciaSchema, { status: 422 }),
-  controller.registrar
-);
+router.post("/", eventoCerrado);
 
 /**
  * @openapi
